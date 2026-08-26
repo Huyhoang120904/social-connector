@@ -22,6 +22,13 @@ def get_connector(platform: str) -> SocialConnector:
     return _registry[platform]
 
 
+# Import connectors to trigger registration
+from app.integrations.social_connector import (  # noqa: E402, F401
+    FacebookGraphConnector,
+    InstagramGraphConnector,
+    TikTokConnector,
+)
+
 __all__ = [
     "SocialConnector",
     "get_connector",
