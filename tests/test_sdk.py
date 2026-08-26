@@ -9,9 +9,18 @@ from app._sdk.social import (
     PostStatus,
     PostType,
     SocialConnector,
+    _registry,
     get_connector,
     register_connector,
 )
+
+
+@pytest.fixture(autouse=True)
+def _clean_registry():
+    """Ensure registry is clean between tests."""
+    _registry.clear()
+    yield
+    _registry.clear()
 
 
 def test_schemas_roundtrip():
