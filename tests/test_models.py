@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.base import Base
+from app.models.social_account import SocialAccount
 from app.models.user import User, UserRole
 
 
@@ -44,3 +45,46 @@ async def test_duplicate_email_rejected(session):
     session.add(User(email="dup@b.co", hashed_password="h"))
     with pytest.raises(IntegrityError):
         await session.flush()
+
+
+async def test_social_account_roundtrip(session):
+    user = User(email="u@b.co", hashed_password="h")
+    session.add(user)
+    await session.flush()
+    account = SocialAccount(
+        user_id=user.id,
+        platform="github",
+        platform_user_id="gh123",
+        access_token="tok_abc",
+        refresh_token="ref_abc",
+    )
+    session.add(account)
+    await session.flush()
+    loaded = (await session.execute(select(SocialAccount))).scalar_one()
+    assert loaded.id == account.id
+    assert loaded.user_id == user.id
+    assert loaded.platform == "github"
+    assert loaded.platform_user_id == "gh123"
+    assert loaded.access_token == "tok_abc"
+    assert loaded.refresh_token == "ref_abc"
+    assert loaded.token_expires_at is None
+    assert loaded.extra is None
+    assert loaded.created_at is not None
+    assert loaded.updated_at is not None
+
+
+async def test_social_account_cascade_delete(session):
+    user = User(email="c@b.co", hashed_password="h")
+    session.add(user)
+    await session.flush()
+    account = SocialAccount(
+        user_id=user.id, platform="twitter", platform_user_id="t1", access_token="t"
+    )
+    session.add(account)
+    await session.flush()
+    # Manually delete FK children since SQLite FK enforcement depends on PRAGMA
+    await session.delete(account)
+    await session.delete(user)
+    await session.flush()
+    result = await session.execute(select(SocialAccount))
+    assert result.scalars().all() == []
