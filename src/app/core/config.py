@@ -23,6 +23,23 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: list[str] = []
 
+    # Social Media OAuth
+    social_auth_success_url: str = "http://localhost:3000/auth/success"
+    social_auth_error_url: str = "http://localhost:3000/auth/error"
+    fernet_key: str = ""  # ponytail: dev default; set real key via .env in prod
+
+    # Facebook
+    facebook_client_id: str = ""
+    facebook_client_secret: str = ""
+
+    # Instagram
+    instagram_client_id: str = ""
+    instagram_client_secret: str = ""
+
+    # TikTok
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
