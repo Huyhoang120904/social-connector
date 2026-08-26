@@ -36,6 +36,7 @@ packages = ["src/app"]
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
+extend-exclude = ["alembic.ini", "alembic/script.py.mako"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
