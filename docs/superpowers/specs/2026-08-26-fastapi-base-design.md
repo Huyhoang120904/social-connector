@@ -29,64 +29,63 @@ caching helpers, and a test setup that runs without Docker.
 
 ```
 src/app/
-├── main.py              # app factory + lifespan (engine/redis lifecycle)
+├── main.py            # app factory + lifespan (engine/redis lifecycle)
 ├── core/
-│   ├── config.py        # Settings(BaseSettings): db url, redis url, jwt secrets/TTLs
-│   ├── db.py            # create_async_engine, async_sessionmaker
-│   ├── redis.py         # redis client provider
-│   ├── security.py      # hash_password/verify_password, create/decode access token, refresh token gen/hash
-│   └── exceptions.py    # domain exceptions + FastAPI exception handlers
-├── db/
-│   ├── base.py          # DeclarativeBase
-│   └── mixins.py        # TimestampMixin, AuditMixin (see Key Decisions #3)
-├── repository.py        # GenericRepository[Model]: get, get_by, list (paginated), create,
-│                        #   update, delete — all async, holds AsyncSession (domain-agnostic)
-├── deps.py              # get_db, get_redis, get_current_user, require_role
-├── cache.py             # cache_get/cache_set/cache_delete (JSON values) over shared Redis client
-└── domains/
+│   ├── config.py      # Settings(BaseSettings): db url, redis url, jwt secrets/TTLs
+│   ├── db.py          # create_async_engine, async_sessionmaker
+│   ├── redis.py       # redis client provider
+│   ├── security.py    # hash_password/verify_password, create/decode access token, refresh token gen/hash
+│   └── exceptions.py  # domain exceptions + FastAPI exception handlers
+├── deps.py            # get_db, get_redis, get_current_user, require_role
+├── models/
+│   ├── base.py        # DeclarativeBase, TimestampMixin, AuditMixin (see Key Decisions #3)
+│   └── user.py        # User: id UUID, email unique, hashed_password, full_name, is_active,
+│                      #   role enum; both mixins applied
+├── repositories/
+│   ├── base.py        # GenericRepository[Model]: get, get_by, list (paginated), create,
+│   │                  #   update, delete — all async, all take/hold AsyncSession
+│   └── user.py        # UserRepository(GenericRepository[User]): get_by_email
+├── schemas/
+│   ├── user.py        # UserCreate, UserRead, UserUpdate
+│   └── auth.py        # LoginIn, RegisterIn, TokenPair, RefreshIn
+├── services/
+│   ├── auth_service.py    # register, login, rotate refresh, logout (revoke) — via UserRepository
+│   ├── user_service.py    # create/get/update/list, uniqueness checks — via UserRepository
+│   └── cache.py           # cache_get/cache_set/cache_delete (JSON values)
+└── api/v1/
+    ├── router.py      # mounts domain routers under /api/v1
     ├── auth/
-    │   ├── auth.py      # router: POST /auth/register (public signup), /auth/login,
-    │   │                #   /auth/refresh, /auth/logout; GET /auth/me
-    │   ├── schemas.py   # LoginIn, RegisterIn, TokenPair, RefreshIn
-    │   └── service.py   # register, login, rotate refresh, logout (revoke) — via UserRepository
+    │   └── auth.py    # POST /auth/register (public signup), /auth/login, /auth/refresh,
+    │                  #   /auth/logout; GET /auth/me
     ├── user/
-    │   ├── user.py      # router: users CRUD; admin-only list/delete via require_admin
-    │   ├── models.py    # User: id UUID, email unique, hashed_password, full_name, is_active,
-    │   │                #   role enum; TimestampMixin + AuditMixin
-    │   ├── schemas.py   # UserCreate, UserRead, UserUpdate
-    │   ├── repository.py# UserRepository(GenericRepository[User]): get_by_email
-    │   └── service.py   # create/get/update/list, uniqueness checks — via UserRepository
-    └── health/
-        └── health.py    # GET /health: DB + Redis ping
-api/router.py           # mounts domain routers under /api/v1
+    │   └── user.py    # users CRUD; admin-only list/delete via require_admin
+    └── health.py      # GET /health: DB + Redis ping
 alembic/
-├── env.py              # async engine from settings, target_metadata wired
+├── env.py             # async engine from settings, target_metadata wired
 └── versions/
 tests/
-├── conftest.py         # app fixture w/ dependency_overrides, aiosqlite in-memory, fakeredis
-├── test_auth.py        # login/refresh/logout/me contract tests
-├── test_users.py       # CRUD + role guard tests
+├── conftest.py        # app fixture w/ dependency_overrides, aiosqlite in-memory, fakeredis
+├── test_auth.py       # login/refresh/logout/me contract tests
+├── test_users.py      # CRUD + role guard tests
 └── test_health.py
-docker-compose.yml      # postgres + redis, ports exposed for dev
-pyproject.toml          # deps, ruff, pytest config; src layout
-.env.example            # all settings keys documented
-README.md               # setup: uv sync, compose up, alembic upgrade head, uvicorn run, pytest
+docker-compose.yml     # postgres + redis, ports exposed for dev
+pyproject.toml         # deps, ruff, pytest config; src layout
+.env.example           # all settings keys documented
+README.md              # setup: uv sync, compose up, alembic upgrade head, uvicorn run, pytest
 ```
 
 ## Key Decisions
 
-1. **Three layers: router → service → repository, grouped by domain.** Each feature lives in
-   `domains/<name>/`: `<name>.py` router, `schemas.py`, `service.py`, plus `models.py` and
-   `repository.py` when the domain owns tables. Cross-domain infrastructure (generic repo, cache,
-   security) stays at app level. Routers stay thin (parse → call service → return). Services own
-   business rules and receive a repository, not a raw session. `GenericRepository[Model]`
-   (`app/repository.py`) covers CRUD once; concrete repos add model-specific queries
-   (`get_by_email`). Services stay persistence-agnostic — swap/mocking the repo tests business
-   logic without a DB.
+1. **Three layers: router → service → repository.** Layers live at app level (`services/`,
+   `repositories/`, `models/`, `schemas/`); only routers nest by domain under `api/v1/<domain>/`.
+   Routers stay thin (parse → call service → return). Services own business rules and receive a
+   repository, not a raw session. `GenericRepository[Model]` covers CRUD once; concrete repos
+   (`UserRepository`) add model-specific queries (`get_by_email`). Services stay
+   persistence-agnostic — swap/mocking the repo tests business logic without a DB.
 2. **Dependency wiring.** `deps.py`: `get_db` → session; repo factories take the session;
    services built per-request from these deps. Tests override deps the same way for repos as for
    Redis.
-3. **Audit column mixins.** `db/mixins.py`:
+3. **Audit column mixins.** `models/base.py`:
    - `TimestampMixin`: `created_at` / `updated_at` (timezone-aware, `server_default=now()`,
      `onupdate=now()`).
    - `AuditMixin`: `created_by` / `updated_by` — nullable UUID FKs → `user.id`, `ON DELETE SET NULL`.
