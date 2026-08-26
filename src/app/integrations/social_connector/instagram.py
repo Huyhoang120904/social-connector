@@ -1,6 +1,4 @@
-from datetime import datetime, timedelta, timezone
 from typing import ClassVar
-from urllib.parse import urlencode
 
 import httpx
 
@@ -8,7 +6,6 @@ from app._sdk.social import (
     OAuthTokens,
     PostContent,
     PostResult,
-    PostStatus,
     PostType,
     register_connector,
 )
@@ -69,18 +66,11 @@ class InstagramGraphConnector(SocialConnector):
             container_id = await self._create_container(client, ig_user_id, tokens.access_token, content)
 
             # Step 2: Publish container
-            if content.post_type == PostType.REEL:
-                resp = await client.post(
-                    f"{GRAPH_API}/{ig_user_id}/media_publish",
-                    params={"access_token": tokens.access_token},
-                    data={"creation_id": container_id},
-                )
-            else:
-                resp = await client.post(
-                    f"{GRAPH_API}/{ig_user_id}/media_publish",
-                    params={"access_token": tokens.access_token},
-                    data={"creation_id": container_id},
-                )
+            resp = await client.post(
+                f"{GRAPH_API}/{ig_user_id}/media_publish",
+                params={"access_token": tokens.access_token},
+                data={"creation_id": container_id},
+            )
 
             if resp.status_code != 200:
                 raise SocialPostError(f"Instagram publish failed: {resp.text}")

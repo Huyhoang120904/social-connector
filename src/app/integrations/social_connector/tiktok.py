@@ -1,4 +1,3 @@
-from datetime import datetime, timedelta, timezone
 from typing import ClassVar
 
 import httpx
@@ -7,8 +6,6 @@ from app._sdk.social import (
     OAuthTokens,
     PostContent,
     PostResult,
-    PostStatus,
-    PostType,
     register_connector,
 )
 from app._sdk.social.base import SocialConnector
