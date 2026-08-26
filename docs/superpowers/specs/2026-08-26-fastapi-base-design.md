@@ -40,12 +40,16 @@ src/app/
 ├── models/
 │   ├── base.py        # DeclarativeBase, TimestampMixin (created_at/updated_at)
 │   └── user.py        # User: id UUID, email unique, hashed_password, full_name, is_active, role enum
+├── repositories/
+│   ├── base.py        # GenericRepository[Model]: get, get_by, list (paginated), create,
+│   │                  #   update, delete — all async, all take/hold AsyncSession
+│   └── user.py        # UserRepository(GenericRepository[User]): get_by_email
 ├── schemas/
 │   ├── user.py        # UserCreate, UserRead, UserUpdate
 │   └── auth.py        # LoginIn, TokenPair, RefreshIn
 ├── services/
-│   ├── auth_service.py    # login, rotate refresh, logout (revoke)
-│   ├── user_service.py    # create/get/update/list, uniqueness checks
+│   ├── auth_service.py    # login, rotate refresh, logout (revoke) — via UserRepository
+│   ├── user_service.py    # create/get/update/list, uniqueness checks — via UserRepository
 │   └── cache.py           # cache_get/cache_set/cache_delete (JSON values)
 └── api/v1/
     ├── router.py      # mounts auth/users/health under /api/v1
@@ -69,33 +73,37 @@ README.md              # setup: uv sync, compose up, alembic upgrade head, uvico
 
 ## Key Decisions
 
-1. **Service layer, no repository layer.** Routers stay thin (parse → call service → return).
-   Services receive `AsyncSession` and own business logic. A repository abstraction has a single
-   implementation; introduce one only when a second persistence backend appears.
-2. **Token model.** Access token: stateless JWT, short TTL (30 min default), carries `sub` (user id),
+1. **Three layers: router → service → repository.** Routers stay thin (parse → call service →
+   return). Services own business rules and receive a repository, not a raw session.
+   `GenericRepository[Model]` covers CRUD once; concrete repos (`UserRepository`) add model-specific
+   queries (`get_by_email`). Services stay persistence-agnostic — swap/mocking the repo tests
+   business logic without a DB.
+2. **Dependency wiring.** `deps.py`: `get_db` → session; `get_user_repo(session)`; services built
+   per-request from these deps. Tests override deps the same way for repos as for Redis.
+3. **Token model.** Access token: stateless JWT, short TTL (30 min default), carries `sub` (user id),
    `role`, `exp`. Refresh token: opaque `secrets.token_urlsafe`, stored **hashed** (sha256) in Redis
    key `refresh:<hash>` → user_id, TTL = refresh lifetime (14 d default). Rotation on every refresh;
    logout deletes the key → server-side revocation.
-3. **Roles.** `UserRole` str-enum on User (`user`, `admin`). Guards are dependencies:
+4. **Roles.** `UserRole` str-enum on User (`user`, `admin`). Guards are dependencies:
    `require_admin = Depends(get_current_user)` + role check → 403. No permission tables.
-4. **Caching.** `cache_get(key) / cache_set(key, value, ttl)` JSON helpers over the shared Redis
+5. **Caching.** `cache_get(key) / cache_set(key, value, ttl)` JSON helpers over the shared Redis
    client. Keys namespaced by domain (`user:<id>`, etc.). Invalidation is explicit in services.
-5. **Background work.** FastAPI `BackgroundTasks`. Jobs are plain async functions in services;
+6. **Background work.** FastAPI `BackgroundTasks`. Jobs are plain async functions in services;
    no worker process. Upgrade path: arq/Celery when jobs outgrow request scope — call sites change,
    job functions don't.
-6. **Errors.** Domain exceptions (`NotFound`, `AlreadyExists`, `AuthError`) raised by services;
+7. **Errors.** Domain exceptions (`NotFound`, `AlreadyExists`, `AuthError`) raised by services;
    central handlers translate to consistent JSON `{detail, code}` with correct status codes.
-7. **Config.** One `Settings` class, frozen, loaded once at import of `core.config`; `.env.example`
+8. **Config.** One `Settings` class, frozen, loaded once at import of `core.config`; `.env.example`
    documents every key. Secrets never hardcoded.
-8. **Testing without Docker.** `conftest` overrides `get_db` → aiosqlite in-memory engine (same
+9. **Testing without Docker.** `conftest` overrides `get_db` → aiosqlite in-memory engine (same
    models, `create_all` per test) and `get_redis` → fakeredis. Contract-level endpoint tests plus
    full login→refresh→logout flow test.
 
 ## Data Flow (request path)
 
 ```
-Request → route (api/v1) → deps (auth/db/redis) → service (business rules)
-        → SQLAlchemy models / Redis → schemas (response validation) → JSON
+Request → route (api/v1) → deps (auth/db/repo) → service (business rules)
+        → repository (queries) / Redis → schemas (response validation) → JSON
 ```
 
 ## Error Handling
