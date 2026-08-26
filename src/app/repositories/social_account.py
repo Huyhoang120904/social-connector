@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.encryption import decrypt_token, encrypt_token
 from app.models.social_account import SocialAccount
 from app.repositories.base import GenericRepository
 
@@ -21,7 +22,7 @@ class SocialAccountRepository(GenericRepository[SocialAccount]):
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def upsert(
+    async def upsert_by_user_and_platform(
         self,
         user_id: uuid.UUID,
         platform: str,
@@ -31,11 +32,14 @@ class SocialAccountRepository(GenericRepository[SocialAccount]):
         token_expires_at: datetime | None = None,
         extra: dict | None = None,
     ) -> SocialAccount:
+        encrypted_access = encrypt_token(access_token)
+        encrypted_refresh = encrypt_token(refresh_token) if refresh_token else None
+
         existing = await self.get_by_user_and_platform(user_id, platform)
         if existing:
             existing.platform_user_id = platform_user_id
-            existing.access_token = access_token
-            existing.refresh_token = refresh_token
+            existing.access_token = encrypted_access
+            existing.refresh_token = encrypted_refresh
             existing.token_expires_at = token_expires_at
             if extra is not None:
                 existing.extra = extra
@@ -46,9 +50,22 @@ class SocialAccountRepository(GenericRepository[SocialAccount]):
             user_id=user_id,
             platform=platform,
             platform_user_id=platform_user_id,
-            access_token=access_token,
-            refresh_token=refresh_token,
+            access_token=encrypted_access,
+            refresh_token=encrypted_refresh,
             token_expires_at=token_expires_at,
             extra=extra,
         )
         return await self.create(account)
+
+    async def get_decrypted(
+        self, user_id: uuid.UUID, platform: str
+    ) -> tuple[SocialAccount, str, str | None] | None:
+        """Get account with decrypted tokens. Returns (account, access_token, refresh_token)."""
+        account = await self.get_by_user_and_platform(user_id, platform)
+        if account is None:
+            return None
+        return (
+            account,
+            decrypt_token(account.access_token),
+            decrypt_token(account.refresh_token) if account.refresh_token else None,
+        )
