@@ -11,8 +11,10 @@ from app.core.exceptions import AuthError, PermissionDeniedError
 from app.core.redis import get_redis
 from app.core.security import decode_access_token
 from app.models.user import User, UserRole
+from app.repositories.social_account import SocialAccountRepository
 from app.repositories.user import UserRepository
 from app.services.auth_service import AuthService
+from app.services.social_service import SocialService
 from app.services.user_service import UserService
 
 _bearer = HTTPBearer(auto_error=False)
@@ -54,6 +56,14 @@ async def get_current_user(
     if not user.is_active:
         raise AuthError("User is inactive")
     return user
+
+
+def get_social_service(
+    session: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),
+) -> SocialService:
+    repo = SocialAccountRepository(session)
+    return SocialService(repo, redis)
 
 
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
