@@ -58,11 +58,16 @@ async def get_current_user(
     return user
 
 
-def get_social_service(
+def get_social_account_repo(
     session: AsyncSession = Depends(get_db),
+) -> SocialAccountRepository:
+    return SocialAccountRepository(session)
+
+
+def get_social_service(
+    repo: SocialAccountRepository = Depends(get_social_account_repo),
     redis: aioredis.Redis = Depends(get_redis),
 ) -> SocialService:
-    repo = SocialAccountRepository(session)
     return SocialService(repo, redis)
 
 

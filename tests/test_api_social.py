@@ -1,8 +1,17 @@
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from app._sdk.social.schemas import PostStatus
 from app.deps import get_social_service
+
+
+@pytest.fixture(autouse=True)
+def _clear_overrides(_app):
+    """Clear DI overrides after each test."""
+    yield
+    _app.dependency_overrides.clear()
 
 
 async def _register_and_login(client) -> str:
