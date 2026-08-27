@@ -1,4 +1,5 @@
 from typing import ClassVar
+from urllib.parse import urlencode
 
 import httpx
 
@@ -28,8 +29,7 @@ class TikTokConnector(SocialConnector):
             "state": state,
             "redirect_uri": settings.social_auth_success_url,
         }
-        query = "&".join(f"{k}={v}" for k, v in params.items())
-        return f"{TIKTOK_AUTH_URL}?{query}"
+        return f"{TIKTOK_AUTH_URL}?{urlencode(params)}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> OAuthTokens:
         async with httpx.AsyncClient() as client:

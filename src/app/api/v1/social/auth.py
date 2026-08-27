@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
-from app.core.exceptions import SocialAuthError
+from app.core.exceptions import DomainError, SocialAuthError
 from app.deps import get_current_user, get_social_service
 from app.models.user import User
 from app.schemas.social import AuthResponse
@@ -33,7 +33,7 @@ async def handle_callback(
         return RedirectResponse(
             url=f"{settings.social_auth_success_url}?platform={platform}"
         )
-    except SocialAuthError as err:
+    except DomainError as err:
         return RedirectResponse(
             url=f"{settings.social_auth_error_url}?error={str(err)}"
         )
