@@ -90,7 +90,9 @@ class FacebookGraphConnector(SocialConnector):
                     return pages[0]["access_token"]
         return None
 
-    async def _upload_media(self, client: httpx.AsyncClient, page_token: str, content: PostContent) -> dict:
+    async def _upload_media(
+        self, client: httpx.AsyncClient, page_token: str, content: PostContent
+    ) -> dict:
         # For video, upload as unpublished then attach
         # For image, use direct URL
         msg = {"message": content.text or ""}

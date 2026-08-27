@@ -63,7 +63,9 @@ class InstagramGraphConnector(SocialConnector):
 
         async with httpx.AsyncClient() as client:
             # Step 1: Create media container
-            container_id = await self._create_container(client, ig_user_id, tokens.access_token, content)
+            container_id = await self._create_container(
+                client, ig_user_id, tokens.access_token, content
+            )
 
             # Step 2: Publish container
             resp = await client.post(

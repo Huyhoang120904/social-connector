@@ -3,13 +3,13 @@ import enum
 from pydantic import BaseModel
 
 
-class PostType(str, enum.Enum):
+class PostType(enum.StrEnum):
     POST = "post"
     STORY = "story"
     REEL = "reel"
 
 
-class MediaType(str, enum.Enum):
+class MediaType(enum.StrEnum):
     IMAGE = "image"
     VIDEO = "video"
 
@@ -31,7 +31,7 @@ class OAuthTokens(BaseModel):
     expires_in: int | None = None
 
 
-class PostStatus(str, enum.Enum):
+class PostStatus(enum.StrEnum):
     PUBLISHED = "published"
     PENDING = "pending"
     FAILED = "failed"

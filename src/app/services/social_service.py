@@ -1,11 +1,11 @@
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import redis.asyncio as aioredis
 
-from app._sdk.social import get_connector, OAuthTokens, PostContent, PostResult
+from app._sdk.social import OAuthTokens, PostContent, PostResult, get_connector
 from app.core.config import settings
 from app.core.exceptions import SocialAuthError, SocialTokenError
 from app.repositories.social_account import SocialAccountRepository
@@ -52,7 +52,7 @@ class SocialService:
         user_id = uuid.UUID(stored_user_id)
         expires_at = None
         if tokens.expires_in:
-            expires_at = datetime.now(timezone.utc) + timedelta(seconds=tokens.expires_in)
+            expires_at = datetime.now(UTC) + timedelta(seconds=tokens.expires_in)
 
         platform_user_id = await self._get_platform_user_id(platform, tokens)
 
@@ -86,7 +86,7 @@ class SocialService:
         )
 
         # Refresh if expired
-        if account.token_expires_at and account.token_expires_at < datetime.now(timezone.utc):
+        if account.token_expires_at and account.token_expires_at < datetime.now(UTC):
             if tokens.refresh_token:
                 try:
                     new_tokens = await connector.refresh_token(tokens.refresh_token)
@@ -99,13 +99,13 @@ class SocialService:
                         access_token=new_tokens.access_token,
                         refresh_token=new_tokens.refresh_token or tokens.refresh_token,
                         token_expires_at=(
-                            datetime.now(timezone.utc) + timedelta(seconds=new_tokens.expires_in)
+                            datetime.now(UTC) + timedelta(seconds=new_tokens.expires_in)
                             if new_tokens.expires_in
                             else None
                         ),
                     )
-                except Exception:
-                    raise SocialTokenError("Token refresh failed. Re-authorize.")
+                except Exception as err:
+                    raise SocialTokenError("Token refresh failed. Re-authorize.") from err
             else:
                 raise SocialTokenError("Token expired and no refresh token available")
 
