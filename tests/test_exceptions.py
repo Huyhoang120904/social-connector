@@ -4,8 +4,12 @@ from fastapi.testclient import TestClient
 from app.core.exceptions import (
     AlreadyExistsError,
     AuthError,
+    EncryptionError,
     NotFoundError,
     PermissionDeniedError,
+    SocialAuthError,
+    SocialPostError,
+    SocialTokenError,
     register_exception_handlers,
 )
 
@@ -33,6 +37,10 @@ def test_status_codes():
         (AlreadyExistsError("dup"), 409),
         (AuthError("nope"), 401),
         (PermissionDeniedError("forbidden"), 403),
+        (SocialAuthError("failed"), 400),
+        (SocialTokenError("expired"), 401),
+        (SocialPostError("post failed"), 502),
+        (EncryptionError("crypto bad"), 500),
     ]
     for exc, expected in cases:
         assert build_app_with_route(exc).get("/boom").status_code == expected

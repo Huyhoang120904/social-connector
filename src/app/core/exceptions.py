@@ -31,6 +31,26 @@ class PermissionDeniedError(DomainError):
     code = "permission_denied"
 
 
+class SocialAuthError(DomainError):
+    status_code = 400
+    code = "social_auth_error"
+
+
+class SocialTokenError(DomainError):
+    status_code = 401
+    code = "social_token_error"
+
+
+class SocialPostError(DomainError):
+    status_code = 502
+    code = "social_post_error"
+
+
+class EncryptionError(DomainError):
+    status_code = 500
+    code = "encryption_error"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:

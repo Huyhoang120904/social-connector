@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.db import get_db
 from app.core.redis import get_redis
+from app.deps import get_social_service
 from app.main import create_app
 from app.models.base import Base
 
@@ -37,7 +38,7 @@ async def redis():
 
 
 @pytest.fixture
-async def client(session_maker, redis):
+async def _app(session_maker, redis):
     async def override_get_db():
         async with session_maker() as session:
             try:
@@ -50,6 +51,11 @@ async def client(session_maker, redis):
     app = create_app()
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_redis] = lambda: redis
-    transport = ASGITransport(app=app)
+    return app
+
+
+@pytest.fixture
+async def client(_app):
+    transport = ASGITransport(app=_app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
